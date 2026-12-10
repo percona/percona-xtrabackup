@@ -363,3 +363,54 @@ mysql -e "ALTER TABLE test.t3 IMPORT TABLESPACE;"
 
 verify_db_state test
 rm -rf $topdir/backup/
+
+vlog "Schema mismatch when importing tables with indexed virtual columns from backup"
+
+mysql test <<EOF
+CREATE TABLE test.t_vcol1 (
+  id INT NOT NULL PRIMARY KEY,
+  v TINYINT GENERATED ALWAYS AS (id % 2) VIRTUAL,
+  INDEX idx_v (v)
+) ENGINE=InnoDB;
+INSERT INTO test.t_vcol1 (id) VALUES (1), (2), (3);
+
+CREATE TABLE test.t_vcol2 (
+  id INT NOT NULL PRIMARY KEY,
+  s VARCHAR(50),
+  vs VARCHAR(50) GENERATED ALWAYS AS (UPPER(s)) VIRTUAL,
+  INDEX idx_vs_full (vs),
+  INDEX idx_vs_prefix (vs(5))
+) ENGINE=InnoDB;
+INSERT INTO test.t_vcol2 (id, s) VALUES (1, 'hello world'), (2, 'foo bar');
+
+CREATE TABLE test.t_vcol3 (
+  id INT NOT NULL PRIMARY KEY,
+  v1 TINYINT GENERATED ALWAYS AS (id % 2) VIRTUAL,
+  v2 TINYINT GENERATED ALWAYS AS (id % 3) VIRTUAL,
+  v3 TINYINT GENERATED ALWAYS AS (id % 4) VIRTUAL,
+  v4 TINYINT GENERATED ALWAYS AS (id % 5) VIRTUAL,
+  v5 SMALLINT GENERATED ALWAYS AS (id + 1) VIRTUAL,
+  INDEX idx_v5 (v5)
+) ENGINE=InnoDB;
+INSERT INTO test.t_vcol3 (id) VALUES (10), (20);
+EOF
+
+xtrabackup --backup --target-dir=$topdir/backup
+
+record_db_state test
+
+shutdown_server
+
+xtrabackup --prepare --export --target-dir=$topdir/backup
+
+start_server
+
+for tbl in t_vcol1 t_vcol2 t_vcol3; do
+  mysql -e "ALTER TABLE test.$tbl DISCARD TABLESPACE;"
+  cp $topdir/backup/test/$tbl.ibd $mysql_datadir/test/$tbl.ibd
+  cp $topdir/backup/test/$tbl.cfg $mysql_datadir/test/$tbl.cfg
+  mysql -e "ALTER TABLE test.$tbl IMPORT TABLESPACE;"
+done
+
+verify_db_state test
+rm -rf $topdir/backup/
