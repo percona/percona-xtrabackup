@@ -1001,6 +1001,9 @@ dict_table_t *dd_table_create_on_dd_obj(const dd::Table *dd_table,
       bool is_asc = (idx_elem->order() == dd::Index_element::ORDER_ASC ||
                      idx_elem->order() == dd::Index_element::ORDER_UNDEF);
 
+      dict_col_t *col = dd_col->is_virtual() ? &table->v_cols[col_pos].m_col
+                                             : &table->cols[col_pos];
+
       ulint prefix_len = 0;
 
       if (dd_index->type() == dd::Index::IT_SPATIAL) {
@@ -1008,16 +1011,13 @@ dict_table_t *dd_table_create_on_dd_obj(const dd::Table *dd_table,
       } else if (dd_index->type() == dd::Index::IT_FULLTEXT) {
         prefix_len = 0;
       } else if (idx_elem->length() != (uint)(-1) &&
-                 idx_elem->length() != table->cols[col_pos].len) {
+                 idx_elem->length() != col->len) {
         prefix_len = idx_elem->length();
       } else {
         prefix_len = 0;
       }
 
-      dict_index_add_col(index, table,
-                         dd_col->is_virtual() ? &table->v_cols[col_pos].m_col
-                                              : &table->cols[col_pos],
-                         prefix_len, is_asc);
+      dict_index_add_col(index, table, col, prefix_len, is_asc);
     }
 
     if (dict_index_add_to_cache(table, index, 0, false) != DB_SUCCESS) {
