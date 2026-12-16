@@ -759,7 +759,7 @@ typedef struct {
   /* used to create FIFO file and print thread number to log */
   uint thread_id;
   std::atomic<bool> *has_errors;
-  Http_buffer *buf_md5;
+  std::string *buf_md5;
   const std::string *container;
   Object_store *store;
 } put_thread_ctxt_t;
@@ -885,10 +885,10 @@ void put_func(put_thread_ctxt_t &cntx) {
                       chunk.raw_length);
 
     if (opt_md5) {
-      cntx.buf_md5->append(hex_encode(buf.md5()));
-      cntx.buf_md5->append("  ");
-      cntx.buf_md5->append(file_name);
-      cntx.buf_md5->append("\n");
+      cntx.buf_md5->append(hex_encode(buf.md5()))
+          .append("  ")
+          .append(file_name)
+          .append("\n");
     }
 
     cntx.store->async_upload_object(
@@ -966,7 +966,7 @@ bool xbcloud_put(Object_store *store, const std::string &container,
     data_threads[i].has_errors = &has_errors;
     data_threads[i].store = store;
     data_threads[i].container = &container;
-    data_threads[i].buf_md5 = new Http_buffer();
+    data_threads[i].buf_md5 = new std::string();
 
     threads.push_back(std::thread(put_func, std::ref(data_threads[i])));
   }
@@ -975,6 +975,7 @@ bool xbcloud_put(Object_store *store, const std::string &container,
     threads.at(i).join();
     if (!has_errors.load() && opt_md5) {
       buf_md5.append(*data_threads[i].buf_md5);
+      std::string().swap(*data_threads[i].buf_md5);
     }
   }
 
