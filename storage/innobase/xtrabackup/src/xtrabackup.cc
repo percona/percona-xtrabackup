@@ -1200,7 +1200,8 @@ struct my_option xb_client_options[] = {
      "from succeeding. Please try using --safe-slave-backup to "
      "momentarily stop the replication slave thread, this may help "
      "the backup to succeed and you then don't need to resort to "
-     "using this option.",
+     "using this option. Cannot be combined with --lock-ddl=ON or "
+     "--lock-ddl=REDUCED.",
      (uchar *)&opt_no_lock, (uchar *)&opt_no_lock, 0, GET_BOOL, NO_ARG, 0, 0, 0,
      0, 0, 0},
 
@@ -1324,7 +1325,8 @@ struct my_option xb_client_options[] = {
     {"no-backup-locks", OPT_NO_BACKUP_LOCKS,
      "This option controls if "
      "backup locks should be used instead of FLUSH TABLES WITH READ LOCK "
-     "on the backup stage. It will disable lock-ddl. The option has no effect "
+     "on the backup stage. It will disable lock-ddl and cannot be combined "
+     "with --lock-ddl=ON or --lock-ddl=REDUCED. The option has no effect "
      "when backup locks are "
      "not supported by the server. This option is disabled by default, "
      "disable with --no-backup-locks.",
@@ -7924,7 +7926,17 @@ bool xb_init() {
   const char *mixed_options[4] = {NULL, NULL, NULL, NULL};
   int n_mixed_options;
 
-  if (opt_no_lock || opt_no_backup_locks) opt_lock_ddl = LOCK_DDL_OFF;
+  if (opt_no_lock || opt_no_backup_locks) {
+    /* --prepare reads lock_ddl_type from the backup metadata, so only a
+    backup can be affected by the conflict. */
+    if (xtrabackup_backup && check_if_param_set("lock-ddl") &&
+        opt_lock_ddl != LOCK_DDL_OFF) {
+      xb::error() << "--lock-ddl=" << ddl_lock_type_to_str(opt_lock_ddl)
+                  << " cannot be used with --no-lock or --no-backup-locks.";
+      return (false);
+    }
+    opt_lock_ddl = LOCK_DDL_OFF;
+  }
 
   /* sanity checks */
   if (opt_lock_ddl != LOCK_DDL_OFF && opt_lock_ddl_per_table) {
