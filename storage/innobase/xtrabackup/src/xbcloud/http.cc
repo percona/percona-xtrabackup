@@ -668,8 +668,7 @@ void Http_client::callback(CLIENT *client, std::string container,
     h->schedule_retry(delay, [this, client, container, name, req, resp,
                               http_client, h, callback, count]() mutable {
       resp->reset_body();
-      client->signer->sign_request(client->hostname(container), container, *req,
-                                   time(0));
+      req->sign();
       http_client->make_async_request(
           *req, *resp, h,
           std::bind(&Http_client::callback<CLIENT, CALLBACK>, this, client,
